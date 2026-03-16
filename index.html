@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TG Auth Mini App</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        body { font-family: sans-serif; padding: 20px; background: var(--tg-theme-bg-color, #fff); color: var(--tg-theme-text-color, #000); }
+        input, button { width: 100%; padding: 10px; margin: 10px 0; box-sizing: border-box; }
+        button { background: var(--tg-theme-button-color, #3390ec); color: var(--tg-theme-button-text-color, #fff); border: none; border-radius: 5px; cursor: pointer;}
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+    <h2>授權登入</h2>
+    <p id="status">請輸入您的 API 資訊與手機號碼</p>
+
+    <div id="step1">
+        <input type="number" id="apiId" placeholder="API ID" required>
+        <input type="text" id="apiHash" placeholder="API Hash" required>
+        <input type="text" id="phone" placeholder="Phone Number (+852...)" required>
+        <button onclick="sendCode()">發送驗證碼</button>
+    </div>
+
+    <div id="step2" class="hidden">
+        <input type="text" id="code" placeholder="輸入 Telegram 驗證碼" required>
+        <button onclick="login()">登入</button>
+    </div>
+
+    <div id="step3" class="hidden">
+        <p>✅ 登入成功！Session 將在 15 分鐘後自動銷毀。</p>
+        <button onclick="getChats()">獲取對話列表</button>
+        <button onclick="logout()" style="background: red;">登出</button>
+        <ul id="chatList"></ul>
+    </div>
+
+    <script>
+        // 初始化 Telegram Web App
+        const tg = window.Telegram.WebApp;
+        tg.expand();
+
+        // **重要：請將此替換為你實際部署後端的 HTTPS 網址**
+        const API_BASE = "https://your-backend-domain.com"; 
+        let currentSessionId = "";
+
+        async function sendCode() {
+            const apiId = document.getElementById('apiId').value;
+            const apiHash = document.getElementById('apiHash').value;
+            const phone = document.getElementById('phone').value;
+            document.getElementById('status').innerText = "發送中...";
+
+            const res = await fetch(`${API_BASE}/send_code`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ api_id: parseInt(apiId), api_hash: apiHash, phone: phone })
+            });
+            const data = await res.json();
+            
+            if(data.status === "success") {
+                currentSessionId = data.session_id;
+                document.getElementById('step1').classList.add('hidden');
+                document.getElementById('step2').classList.remove('hidden');
+                document.getElementById('status').innerText = "請輸入驗證碼";
+            } else {
+                document.getElementById('status').innerText = "錯誤: " + data.detail;
+            }
+        }
+
+        async function login() {
+            const code = document.getElementById('code').value;
+            document.getElementById('status').innerText = "登入中...";
+
+            const res = await fetch(`${API_BASE}/login`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ session_id: currentSessionId, code: code })
+            });
+            const data = await res.json();
+
+            if(data.status === "success") {
+                document.getElementById('step2').classList.add('hidden');
+                document.getElementById('step3').classList.remove('hidden');
+                document.getElementById('status').innerText = "授權完成";
+                
+                // 設定前端 15 分鐘後強制退出
+                setTimeout(() => {
+                    alert("安全登出：15 分鐘已到。");
+                    logout();
+                }, 15 * 60 * 1000);
+            } else {
+                document.getElementById('status').innerText = "登入失敗: " + data.detail;
+            }
+        }
+
+        async function getChats() {
+            const res = await fetch(`${API_BASE}/get_chats`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ session_id: currentSessionId })
+            });
+            const data = await res.json();
+            const list = document.getElementById('chatList');
+            list.innerHTML = "";
+            if(data.chats) {
+                data.chats.forEach(chat => {
+                    const li = document.createElement('li');
+                    li.innerText = `${chat.name} (ID: ${chat.id})`;
+                    list.appendChild(li);
+                });
+            } else {
+                alert(data.detail || "獲取失敗，可能 Session 已過期");
+                location.reload();
+            }
+        }
+
+        async function logout() {
+            await fetch(`${API_BASE}/logout`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ session_id: currentSessionId })
+            });
+            tg.close(); // 關閉 Mini App
+        }
+    </script>
+</body>
+</html>
