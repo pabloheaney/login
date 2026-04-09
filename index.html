@@ -3,125 +3,210 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>TG Auth Mini App</title>
-    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <title>即時薪水計數器</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Roboto+Mono:wght@400;700&display=swap" rel="stylesheet">
     <style>
-        body { font-family: sans-serif; padding: 20px; background: var(--tg-theme-bg-color, #fff); color: var(--tg-theme-text-color, #000); }
-        input, button { width: 100%; padding: 10px; margin: 10px 0; box-sizing: border-box; }
-        button { background: var(--tg-theme-button-color, #3390ec); color: var(--tg-theme-button-text-color, #fff); border: none; border-radius: 5px; cursor: pointer;}
-        .hidden { display: none; }
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #0f172a;
+            background-image: 
+                radial-gradient(at 0% 0%, hsla(253,16%,7%,1) 0, transparent 50%), 
+                radial-gradient(at 50% 0%, hsla(225,39%,30%,0.2) 0, transparent 50%), 
+                radial-gradient(at 100% 0%, hsla(339,49%,30%,0.2) 0, transparent 50%);
+            background-attachment: fixed;
+            color: #f8fafc;
+        }
+        
+        .font-mono {
+            font-family: 'Roboto Mono', monospace;
+            /* 確保數字等寬，跳動時不會左右偏移 */
+            font-variant-numeric: tabular-nums; 
+        }
+
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.03);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.3);
+        }
+
+        .glow-text {
+            text-shadow: 0 0 20px rgba(52, 211, 153, 0.5);
+        }
+
+        /* 隱藏數字輸入框的上下箭頭 */
+        input[type=number]::-webkit-inner-spin-button, 
+        input[type=number]::-webkit-outer-spin-button { 
+            -webkit-appearance: none; 
+            margin: 0; 
+        }
+        input[type=number] {
+            -moz-appearance: textfield;
+        }
     </style>
 </head>
-<body>
-    <h2>授權登入</h2>
-    <p id="status">請輸入您的 API 資訊與手機號碼</p>
+<body class="min-h-screen flex items-center justify-center p-4">
 
-    <div id="step1">
-        <input type="number" id="apiId" placeholder="API ID" required>
-        <input type="text" id="apiHash" placeholder="API Hash" required>
-        <input type="text" id="phone" placeholder="Phone Number (+852...)" required>
-        <button onclick="sendCode()">發送驗證碼</button>
-    </div>
+    <!-- 背景裝飾光球 -->
+    <div class="fixed top-1/4 left-1/4 w-96 h-96 bg-emerald-600/20 rounded-full mix-blend-screen filter blur-3xl opacity-50 animate-pulse pointer-events-none"></div>
+    <div class="fixed bottom-1/4 right-1/4 w-96 h-96 bg-blue-600/20 rounded-full mix-blend-screen filter blur-3xl opacity-50 animate-pulse pointer-events-none" style="animation-delay: 2s;"></div>
 
-    <div id="step2" class="hidden">
-        <input type="text" id="code" placeholder="輸入 Telegram 驗證碼" required>
-        <button onclick="login()">登入</button>
-    </div>
+    <div class="glass-panel w-full max-w-lg rounded-3xl p-8 relative z-10">
+        
+        <div class="text-center mb-8">
+            <h1 class="text-3xl font-bold tracking-wider mb-2">💸 薪水計數器</h1>
+            <p class="text-slate-400 text-sm">輸入您的月薪，看著財富每秒增加</p>
+        </div>
 
-    <div id="step3" class="hidden">
-        <p>✅ 登入成功！Session 將在 15 分鐘後自動銷毀。</p>
-        <button onclick="getChats()">獲取對話列表</button>
-        <button onclick="logout()" style="background: red;">登出</button>
-        <ul id="chatList"></ul>
+        <div class="space-y-6">
+            <!-- 輸入區 -->
+            <div class="relative">
+                <label for="salary" class="block text-sm font-medium text-slate-300 mb-2">您的月薪 (每月結算)</label>
+                <div class="relative">
+                    <span class="absolute inset-y-0 left-0 flex items-center pl-4 text-emerald-400 font-bold text-lg">
+                        HK$
+                    </span>
+                    <input type="number" id="salary" 
+                        class="w-full bg-slate-900/50 border border-slate-700 rounded-xl py-4 pl-16 pr-4 text-emerald-400 text-2xl font-mono focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all placeholder-slate-600"
+                        placeholder="0" min="0">
+                </div>
+            </div>
+
+            <div class="h-px w-full bg-gradient-to-r from-transparent via-slate-600 to-transparent my-8"></div>
+
+            <!-- 本月累積薪資顯示 -->
+            <div class="text-center p-6 bg-slate-900/40 rounded-2xl border border-slate-700/50 relative overflow-hidden">
+                <div class="absolute inset-0 bg-emerald-500/5 blur-xl"></div>
+                <h2 class="text-slate-400 text-sm font-medium mb-2 relative z-10">本月已為您賺取</h2>
+                <div class="flex items-baseline justify-center gap-1 relative z-10">
+                    <span class="text-emerald-500 text-3xl font-bold">HK$</span>
+                    <span id="month-earned" class="text-5xl md:text-6xl font-mono font-bold text-emerald-400 glow-text tracking-tight">
+                        0.0000
+                    </span>
+                </div>
+            </div>
+
+            <!-- 今日與每秒統計 -->
+            <div class="grid grid-cols-2 gap-4">
+                <div class="bg-slate-900/30 p-4 rounded-xl border border-slate-700/50 text-center">
+                    <h3 class="text-slate-400 text-xs mb-1">今日已賺取</h3>
+                    <div class="text-xl font-mono font-bold text-white flex justify-center items-baseline gap-1">
+                        <span class="text-sm text-slate-400">HK$</span>
+                        <span id="today-earned">0.00</span>
+                    </div>
+                </div>
+                <div class="bg-slate-900/30 p-4 rounded-xl border border-slate-700/50 text-center">
+                    <h3 class="text-slate-400 text-xs mb-1">每秒進帳</h3>
+                    <div class="text-xl font-mono font-bold text-white flex justify-center items-baseline gap-1">
+                        <span class="text-sm text-slate-400">HK$</span>
+                        <span id="per-second">0.0000</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="text-center mt-4">
+                <p id="progress-text" class="text-xs text-slate-500">本月進度: 0%</p>
+                <div class="w-full bg-slate-800 rounded-full h-1.5 mt-2 overflow-hidden">
+                    <div id="progress-bar" class="bg-gradient-to-r from-emerald-600 to-emerald-400 h-1.5 rounded-full" style="width: 0%"></div>
+                </div>
+            </div>
+
+        </div>
     </div>
 
     <script>
-        // 初始化 Telegram Web App
-        const tg = window.Telegram.WebApp;
-        tg.expand();
+        const salaryInput = document.getElementById('salary');
+        const monthEarnedDisplay = document.getElementById('month-earned');
+        const todayEarnedDisplay = document.getElementById('today-earned');
+        const perSecondDisplay = document.getElementById('per-second');
+        const progressBar = document.getElementById('progress-bar');
+        const progressText = document.getElementById('progress-text');
 
-        // **重要：請將此替換為你實際部署後端的 HTTPS 網址**
-        const API_BASE = "https://your-backend-domain.com"; 
-        let currentSessionId = "";
-
-        async function sendCode() {
-            const apiId = document.getElementById('apiId').value;
-            const apiHash = document.getElementById('apiHash').value;
-            const phone = document.getElementById('phone').value;
-            document.getElementById('status').innerText = "發送中...";
-
-            const res = await fetch(`${API_BASE}/send_code`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ api_id: parseInt(apiId), api_hash: apiHash, phone: phone })
+        // 格式化數字的函數，保持固定小數位數
+        const formatNumber = (num, decimals = 4) => {
+            return num.toLocaleString('en-US', {
+                minimumFractionDigits: decimals,
+                maximumFractionDigits: decimals
             });
-            const data = await res.json();
+        };
+
+        // 讀取本地儲存的薪水設定
+        const savedSalary = localStorage.getItem('userSalary');
+        if (savedSalary) {
+            salaryInput.value = savedSalary;
+        }
+
+        // 監聽輸入並儲存
+        salaryInput.addEventListener('input', (e) => {
+            const val = e.target.value;
+            if (val >= 0) {
+                localStorage.setItem('userSalary', val);
+            }
+        });
+
+        // 核心動畫更新循環
+        function updateCounter() {
+            const salary = parseFloat(salaryInput.value) || 0;
             
-            if(data.status === "success") {
-                currentSessionId = data.session_id;
-                document.getElementById('step1').classList.add('hidden');
-                document.getElementById('step2').classList.remove('hidden');
-                document.getElementById('status').innerText = "請輸入驗證碼";
-            } else {
-                document.getElementById('status').innerText = "錯誤: " + data.detail;
-            }
-        }
-
-        async function login() {
-            const code = document.getElementById('code').value;
-            document.getElementById('status').innerText = "登入中...";
-
-            const res = await fetch(`${API_BASE}/login`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ session_id: currentSessionId, code: code })
-            });
-            const data = await res.json();
-
-            if(data.status === "success") {
-                document.getElementById('step2').classList.add('hidden');
-                document.getElementById('step3').classList.remove('hidden');
-                document.getElementById('status').innerText = "授權完成";
+            if (salary > 0) {
+                // 取得當前時間，並強制轉換為香港時間 (Asia/Hong_Kong) 基準計算
+                const realNow = new Date();
+                const hkTimeStr = realNow.toLocaleString("en-US", { timeZone: "Asia/Hong_Kong" });
+                const now = new Date(hkTimeStr);
                 
-                // 設定前端 15 分鐘後強制退出
-                setTimeout(() => {
-                    alert("安全登出：15 分鐘已到。");
-                    logout();
-                }, 15 * 60 * 1000);
+                // 本月計算邏輯
+                const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+                const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+                const totalMsInMonth = nextMonth - startOfMonth;
+                const elapsedMsInMonth = now - startOfMonth;
+                
+                // 算出本月經過的時間比例
+                const monthProgress = elapsedMsInMonth / totalMsInMonth;
+                const earnedThisMonth = salary * monthProgress;
+
+                // 今日計算邏輯
+                const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+                const totalMsInDay = 24 * 60 * 60 * 1000;
+                const elapsedMsToday = now - startOfToday;
+                
+                // 假設每天是按月薪比例均分 (每日薪資 = 月薪 / 本月天數)
+                const daysInMonth = totalMsInMonth / totalMsInDay;
+                const dailySalary = salary / daysInMonth;
+                const dayProgress = elapsedMsToday / totalMsInDay;
+                const earnedToday = dailySalary * dayProgress;
+
+                // 每秒計算邏輯
+                const perSecond = salary / (totalMsInMonth / 1000);
+
+                // 更新畫面顯示
+                monthEarnedDisplay.textContent = formatNumber(earnedThisMonth, 4);
+                todayEarnedDisplay.textContent = formatNumber(earnedToday, 4);
+                perSecondDisplay.textContent = formatNumber(perSecond, 4);
+                
+                // 更新進度條
+                const progressPercent = (monthProgress * 100).toFixed(2);
+                progressBar.style.width = `${progressPercent}%`;
+                progressText.textContent = `本月時間進度: ${progressPercent}%`;
+                
+                // 加入閃爍發光特效，讓數字看起來有活力
+                monthEarnedDisplay.style.textShadow = `0 0 ${20 + Math.sin(now.getTime() / 200) * 10}px rgba(52, 211, 153, 0.6)`;
             } else {
-                document.getElementById('status').innerText = "登入失敗: " + data.detail;
+                monthEarnedDisplay.textContent = "0.0000";
+                todayEarnedDisplay.textContent = "0.0000";
+                perSecondDisplay.textContent = "0.0000";
+                progressBar.style.width = "0%";
+                progressText.textContent = `本月時間進度: 0%`;
+                monthEarnedDisplay.style.textShadow = "none";
             }
+
+            // 使用 requestAnimationFrame 達到極致順暢的 60fps 動畫
+            requestAnimationFrame(updateCounter);
         }
 
-        async function getChats() {
-            const res = await fetch(`${API_BASE}/get_chats`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ session_id: currentSessionId })
-            });
-            const data = await res.json();
-            const list = document.getElementById('chatList');
-            list.innerHTML = "";
-            if(data.chats) {
-                data.chats.forEach(chat => {
-                    const li = document.createElement('li');
-                    li.innerText = `${chat.name} (ID: ${chat.id})`;
-                    list.appendChild(li);
-                });
-            } else {
-                alert(data.detail || "獲取失敗，可能 Session 已過期");
-                location.reload();
-            }
-        }
-
-        async function logout() {
-            await fetch(`${API_BASE}/logout`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ session_id: currentSessionId })
-            });
-            tg.close(); // 關閉 Mini App
-        }
+        // 啟動動畫循環
+        requestAnimationFrame(updateCounter);
     </script>
 </body>
 </html>
